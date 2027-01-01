@@ -32,6 +32,10 @@ const incomingCallModal = document.getElementById('incomingCallModal');
 const incomingCallText = document.getElementById('incomingCallText');
 const acceptCallBtn = document.getElementById('acceptCallBtn');
 const declineCallBtn = document.getElementById('declineCallBtn');
+const deleteFriendModal = document.getElementById('deleteFriendModal');
+const deleteFriendText = document.getElementById('deleteFriendText');
+const confirmDeleteBtn = document.getElementById('confirmDeleteBtn');
+const cancelDeleteBtn = document.getElementById('cancelDeleteBtn');
 
 const chatMessages = document.getElementById('chatMessages');
 const chatForm = document.getElementById('chatForm');
@@ -50,6 +54,7 @@ let isScreenSharing = false;
 let currentPartnerUserId = null;
 let currentPartnerName = 'Stranger';
 let pendingCallerId = null;
+let pendingDeleteId = null;
 
 function getMyUserId() {
   let id = localStorage.getItem('livecall_user_id');
@@ -99,13 +104,22 @@ function renderFriends() {
         <span class="dot ${isOnline ? 'online' : ''}"></span>
         <span>${f.name} (${f.userId})</span>
       </div>
-      <button class="btn btn-primary friend-call-btn" ${isOnline ? '' : 'disabled'}>Call</button>
+      <div style="display:flex;gap:6px;">
+        <button class="btn btn-primary friend-call-btn" ${isOnline ? '' : 'disabled'}>Call</button>
+        <button class="btn btn-danger friend-call-btn friend-del-btn">✕</button>
+      </div>
     `;
     const btn = item.querySelector('.friend-call-btn');
     btn.addEventListener('click', async () => {
       await initMedia();
       socket.emit('call-friend', { targetUserId: f.userId });
       addSystemMessage(`Calling ${f.name}...`);
+    });
+    const delBtn = item.querySelector('.friend-del-btn');
+    delBtn.addEventListener('click', () => {
+      pendingDeleteId = f.userId;
+      deleteFriendText.textContent = `Are you sure you want to remove ${f.name} (${f.userId})?`;
+      deleteFriendModal.style.display = 'flex';
     });
     friendsList.appendChild(item);
   });
@@ -426,6 +440,21 @@ declineCallBtn.addEventListener('click', () => {
     pendingCallerId = null;
   }
   incomingCallModal.style.display = 'none';
+});
+
+confirmDeleteBtn.addEventListener('click', () => {
+  if (pendingDeleteId) {
+    const updated = getFriends().filter((f) => f.userId !== pendingDeleteId);
+    saveFriends(updated);
+    renderFriends();
+    pendingDeleteId = null;
+  }
+  deleteFriendModal.style.display = 'none';
+});
+
+cancelDeleteBtn.addEventListener('click', () => {
+  pendingDeleteId = null;
+  deleteFriendModal.style.display = 'none';
 });
 
 emojiBar.addEventListener('click', (e) => {
