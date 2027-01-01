@@ -1,0 +1,13 @@
+{
+  "name": "calling-site",
+  "version": "1.0.0",
+  "description": "Free Omegle-style live random video and text chat using WebRTC and Socket.io",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  }
+}

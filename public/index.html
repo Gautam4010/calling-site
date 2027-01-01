@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LiveCall - Random Video & Text Chat</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">LiveCall</div>
+    <div class="status-group">
+      <span id="statusText" class="status-badge">Ready</span>
+      <span id="onlineCount" class="online-badge">0 online</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="video-panel">
+      <div class="video-box remote-box">
+        <video id="remoteVideo" autoplay playsinline></video>
+        <div id="remotePlaceholder" class="placeholder">Click "Start" to meet someone live</div>
+        <span class="label">Stranger</span>
+      </div>
+
+      <div class="video-box local-box">
+        <video id="localVideo" autoplay playsinline muted></video>
+        <span class="label">You</span>
+      </div>
+
+      <div class="controls">
+        <button id="startBtn" class="btn btn-primary">Start</button>
+        <button id="nextBtn" class="btn btn-warning" disabled>Next</button>
+        <button id="stopBtn" class="btn btn-danger" disabled>Stop</button>
+        <button id="micBtn" class="btn btn-secondary">Mic On</button>
+        <button id="camBtn" class="btn btn-secondary">Cam On</button>
+      </div>
+    </section>
+
+    <section class="chat-panel">
+      <div class="chat-header">Live Chat</div>
+      <div id="chatMessages" class="chat-messages"></div>
+      <form id="chatForm" class="chat-input-area">
+        <input
+          id="chatInput"
+          type="text"
+          placeholder="Type a message..."
+          autocomplete="off"
+          disabled
+        />
+        <button id="sendBtn" type="submit" class="btn btn-primary" disabled>Send</button>
+      </form>
+    </section>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
