@@ -24,6 +24,10 @@ const remoteLabel = document.getElementById('remoteLabel');
 const reactionLayer = document.getElementById('reactionLayer');
 const emojiBar = document.getElementById('emojiBar');
 const friendsList = document.getElementById('friendsList');
+const friendIdInput = document.getElementById('friendIdInput');
+const friendNameInput = document.getElementById('friendNameInput');
+const addByIdBtn = document.getElementById('addByIdBtn');
+const callByIdBtn = document.getElementById('callByIdBtn');
 const incomingCallModal = document.getElementById('incomingCallModal');
 const incomingCallText = document.getElementById('incomingCallText');
 const acceptCallBtn = document.getElementById('acceptCallBtn');
@@ -57,7 +61,13 @@ function getMyUserId() {
 }
 
 const myUserId = getMyUserId();
-myIdBadge.textContent = `ID: ${myUserId}`;
+myIdBadge.textContent = `ID: ${myUserId} (Copy)`;
+myIdBadge.style.cursor = 'pointer';
+myIdBadge.addEventListener('click', () => {
+  navigator.clipboard?.writeText(myUserId);
+  myIdBadge.textContent = `Copied: ${myUserId}`;
+  setTimeout(() => (myIdBadge.textContent = `ID: ${myUserId} (Copy)`), 1500);
+});
 
 function getFriends() {
   try {
@@ -359,6 +369,31 @@ screenBtn.addEventListener('click', async () => {
       if (sender) await sender.replaceTrack(camTrack);
     }
   }
+});
+
+addByIdBtn.addEventListener('click', () => {
+  const targetId = friendIdInput.value.trim().toUpperCase();
+  const name = friendNameInput.value.trim() || targetId;
+  if (!targetId || targetId === myUserId) return;
+
+  const friends = getFriends();
+  if (!friends.some((f) => f.userId === targetId)) {
+    friends.push({ userId: targetId, name });
+    saveFriends(friends);
+    socket.emit('check-friends', friends.map((f) => f.userId));
+    renderFriends();
+    addSystemMessage(`${name} (${targetId}) added to Friends!`);
+  }
+  friendIdInput.value = '';
+  friendNameInput.value = '';
+});
+
+callByIdBtn.addEventListener('click', async () => {
+  const targetId = friendIdInput.value.trim().toUpperCase();
+  if (!targetId || targetId === myUserId) return;
+  await initMedia();
+  socket.emit('call-friend', { targetUserId: targetId });
+  addSystemMessage(`Calling ${targetId}...`);
 });
 
 addFriendBtn.addEventListener('click', () => {
