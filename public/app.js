@@ -11,6 +11,7 @@ const nextBtn = document.getElementById('nextBtn');
 const stopBtn = document.getElementById('stopBtn');
 const micBtn = document.getElementById('micBtn');
 const camBtn = document.getElementById('camBtn');
+const autoNextToggle = document.getElementById('autoNextToggle');
 
 const chatMessages = document.getElementById('chatMessages');
 const chatForm = document.getElementById('chatForm');
@@ -197,7 +198,20 @@ socket.on('chat-message', (message) => {
 socket.on('partner-disconnected', () => {
   closePeerConnection();
   setChatEnabled(false);
-  statusText.textContent = 'Disconnected';
-  remotePlaceholder.textContent = 'Stranger disconnected. Click "Next" to find someone else.';
-  addSystemMessage('Stranger disconnected.');
+
+  if (autoNextToggle.checked) {
+    statusText.textContent = 'Auto-Next...';
+    remotePlaceholder.textContent = 'Stranger disconnected. Finding next...';
+    addSystemMessage('Stranger disconnected. Finding someone new...');
+    setTimeout(() => {
+      if (!stopBtn.disabled && autoNextToggle.checked) {
+        chatMessages.innerHTML = '';
+        socket.emit('find-partner');
+      }
+    }, 1200);
+  } else {
+    statusText.textContent = 'Disconnected';
+    remotePlaceholder.textContent = 'Stranger disconnected. Click "Next" to find someone else.';
+    addSystemMessage('Stranger disconnected.');
+  }
 });
