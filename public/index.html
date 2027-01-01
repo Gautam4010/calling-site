@@ -10,6 +10,7 @@
   <header class="topbar">
     <div class="brand">LiveCall</div>
     <div class="status-group">
+      <span id="callTimer" class="timer-badge" style="display: none;">00:00</span>
       <span id="statusText" class="status-badge">Ready</span>
       <span id="onlineCount" class="online-badge">0 online</span>
     </div>
@@ -28,6 +29,15 @@
         <span class="label">You</span>
       </div>
 
+      <div class="interests-bar">
+        <input
+          id="interestsInput"
+          type="text"
+          placeholder="Interests (optional, e.g. coding, music, gaming)"
+          autocomplete="off"
+        />
+      </div>
+
       <div class="controls">
         <button id="startBtn" class="btn btn-primary">Start</button>
         <button id="nextBtn" class="btn btn-warning" disabled>Next</button>
@@ -44,6 +54,7 @@
     <section class="chat-panel">
       <div class="chat-header">Live Chat</div>
       <div id="chatMessages" class="chat-messages"></div>
+      <div id="typingIndicator" class="typing-indicator" style="display: none;">Stranger is typing...</div>
       <form id="chatForm" class="chat-input-area">
         <input
           id="chatInput"

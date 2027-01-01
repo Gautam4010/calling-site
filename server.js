@@ -9,17 +9,19 @@ const io = new Server(server);
 
 app.use(express.static(path.join(__dirname, 'public')));
 
-let waitingUser = null; // Socket ID of user waiting for a match
+let waitingQueue = []; // Array of { id, interests: string[] }
 const pairs = new Map(); // socketId -> partnerSocketId
 
 function broadcastOnlineCount() {
   io.emit('online-count', io.engine.clientsCount);
 }
 
+function removeFromQueue(socketId) {
+  waitingQueue = waitingQueue.filter((u) => u.id !== socketId);
+}
+
 function unpairUser(socketId, notifyPartner = true) {
-  if (waitingUser === socketId) {
-    waitingUser = null;
-  }
+  removeFromQueue(socketId);
 
   const partnerId = pairs.get(socketId);
   if (partnerId) {
@@ -31,25 +33,52 @@ function unpairUser(socketId, notifyPartner = true) {
   }
 }
 
+function findBestMatch(socketId, interests) {
+  // Clean stale sockets
+  waitingQueue = waitingQueue.filter((u) => u.id !== socketId && io.sockets.sockets.has(u.id));
+  if (waitingQueue.length === 0) return null;
+
+  if (interests.length > 0) {
+    const idx = waitingQueue.findIndex((u) =>
+      u.interests.some((tag) => interests.includes(tag))
+    );
+    if (idx !== -1) {
+      return waitingQueue.splice(idx, 1)[0];
+    }
+  }
+
+  return waitingQueue.shift();
+}
+
 io.on('connection', (socket) => {
   broadcastOnlineCount();
 
-  socket.on('find-partner', () => {
+  socket.on('find-partner', (rawInterests) => {
     unpairUser(socket.id, true);
 
-    if (waitingUser && waitingUser !== socket.id && io.sockets.sockets.has(waitingUser)) {
-      const partnerId = waitingUser;
-      waitingUser = null;
+    const interests = Array.isArray(rawInterests)
+      ? rawInterests.map((t) => String(t).trim().toLowerCase()).filter(Boolean).slice(0, 10)
+      : [];
 
-      pairs.set(socket.id, partnerId);
-      pairs.set(partnerId, socket.id);
+    const partner = findBestMatch(socket.id, interests);
 
-      // Partner who was waiting initiates the WebRTC offer
-      io.to(partnerId).emit('matched', { initiator: true });
-      io.to(socket.id).emit('matched', { initiator: false });
+    if (partner) {
+      const common = interests.filter((t) => partner.interests.includes(t));
+      pairs.set(socket.id, partner.id);
+      pairs.set(partner.id, socket.id);
+
+      io.to(partner.id).emit('matched', { initiator: true, commonInterests: common });
+      io.to(socket.id).emit('matched', { initiator: false, commonInterests: common });
     } else {
-      waitingUser = socket.id;
+      waitingQueue.push({ id: socket.id, interests });
       socket.emit('waiting');
+    }
+  });
+
+  socket.on('typing', (isTyping) => {
+    const partnerId = pairs.get(socket.id);
+    if (partnerId) {
+      io.to(partnerId).emit('typing', Boolean(isTyping));
     }
   });
 

@@ -12,6 +12,9 @@ const stopBtn = document.getElementById('stopBtn');
 const micBtn = document.getElementById('micBtn');
 const camBtn = document.getElementById('camBtn');
 const autoNextToggle = document.getElementById('autoNextToggle');
+const interestsInput = document.getElementById('interestsInput');
+const callTimer = document.getElementById('callTimer');
+const typingIndicator = document.getElementById('typingIndicator');
 
 const chatMessages = document.getElementById('chatMessages');
 const chatForm = document.getElementById('chatForm');
@@ -22,6 +25,52 @@ let localStream = null;
 let peerConnection = null;
 let micEnabled = true;
 let camEnabled = true;
+let timerInterval = null;
+let callSeconds = 0;
+let typingTimeout = null;
+
+function getInterests() {
+  return interestsInput.value
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+function playMatchSound() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(660, ctx.currentTime);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.15);
+  } catch (_) {}
+}
+
+function startTimer() {
+  stopTimer();
+  callSeconds = 0;
+  callTimer.textContent = '00:00';
+  callTimer.style.display = 'inline-block';
+  timerInterval = setInterval(() => {
+    callSeconds++;
+    const mins = String(Math.floor(callSeconds / 60)).padStart(2, '0');
+    const secs = String(callSeconds % 60).padStart(2, '0');
+    callTimer.textContent = `${mins}:${secs}`;
+  }, 1000);
+}
+
+function stopTimer() {
+  if (timerInterval) {
+    clearInterval(timerInterval);
+    timerInterval = null;
+  }
+  callTimer.style.display = 'none';
+}
 
 const rtcConfig = {
   iceServers: [
@@ -103,20 +152,24 @@ startBtn.addEventListener('click', async () => {
   startBtn.disabled = true;
   nextBtn.disabled = false;
   stopBtn.disabled = false;
-  socket.emit('find-partner');
+  socket.emit('find-partner', getInterests());
 });
 
 nextBtn.addEventListener('click', () => {
   closePeerConnection();
+  stopTimer();
   setChatEnabled(false);
+  typingIndicator.style.display = 'none';
   chatMessages.innerHTML = '';
   remotePlaceholder.textContent = 'Finding a new stranger...';
-  socket.emit('find-partner');
+  socket.emit('find-partner', getInterests());
 });
 
 stopBtn.addEventListener('click', () => {
   closePeerConnection();
+  stopTimer();
   setChatEnabled(false);
+  typingIndicator.style.display = 'none';
   socket.emit('stop-search');
   statusText.textContent = 'Stopped';
   remotePlaceholder.textContent = 'Click "Start" to meet someone live';
@@ -140,10 +193,19 @@ camBtn.addEventListener('click', () => {
   camBtn.textContent = camEnabled ? 'Cam On' : 'Cam Off';
 });
 
+chatInput.addEventListener('input', () => {
+  socket.emit('typing', true);
+  clearTimeout(typingTimeout);
+  typingTimeout = setTimeout(() => {
+    socket.emit('typing', false);
+  }, 1000);
+});
+
 chatForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const text = chatInput.value.trim();
   if (!text) return;
+  socket.emit('typing', false);
   socket.emit('chat-message', text);
   addMessage(text, 'msg-me');
   chatInput.value = '';
@@ -159,11 +221,18 @@ socket.on('waiting', () => {
   setChatEnabled(false);
 });
 
-socket.on('matched', async ({ initiator }) => {
+socket.on('matched', async ({ initiator, commonInterests }) => {
   statusText.textContent = 'Connected';
   remotePlaceholder.textContent = 'Connecting video...';
   setChatEnabled(true);
-  addSystemMessage('Connected to a stranger! Say hi.');
+  startTimer();
+  playMatchSound();
+
+  if (commonInterests && commonInterests.length > 0) {
+    addSystemMessage(`Connected! Common interests: ${commonInterests.join(', ')}`);
+  } else {
+    addSystemMessage('Connected to a stranger! Say hi.');
+  }
 
   createPeerConnection();
 
@@ -192,12 +261,19 @@ socket.on('signal', async (data) => {
 });
 
 socket.on('chat-message', (message) => {
+  typingIndicator.style.display = 'none';
   addMessage(message, 'msg-stranger');
+});
+
+socket.on('typing', (isTyping) => {
+  typingIndicator.style.display = isTyping ? 'block' : 'none';
 });
 
 socket.on('partner-disconnected', () => {
   closePeerConnection();
+  stopTimer();
   setChatEnabled(false);
+  typingIndicator.style.display = 'none';
 
   if (autoNextToggle.checked) {
     statusText.textContent = 'Auto-Next...';
@@ -206,7 +282,7 @@ socket.on('partner-disconnected', () => {
     setTimeout(() => {
       if (!stopBtn.disabled && autoNextToggle.checked) {
         chatMessages.innerHTML = '';
-        socket.emit('find-partner');
+        socket.emit('find-partner', getInterests());
       }
     }, 1200);
   } else {
