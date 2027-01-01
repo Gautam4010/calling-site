@@ -10,6 +10,7 @@
   <header class="topbar">
     <div class="brand">LiveCall</div>
     <div class="status-group">
+      <span id="myIdBadge" class="id-badge" title="Your Friend ID">ID: ...</span>
       <span id="callTimer" class="timer-badge" style="display: none;">00:00</span>
       <span id="statusText" class="status-badge">Ready</span>
       <span id="onlineCount" class="online-badge">0 online</span>
@@ -54,6 +55,7 @@
         <button id="camBtn" class="btn btn-secondary">Cam On</button>
         <button id="flipCamBtn" class="btn btn-secondary">Flip Cam</button>
         <button id="screenBtn" class="btn btn-secondary">Share Screen</button>
+        <button id="addFriendBtn" class="btn btn-success" disabled>Add Friend</button>
         <label class="toggle-label">
           <input type="checkbox" id="autoNextToggle" />
           <span>Auto-Next</span>
@@ -82,8 +84,23 @@
         />
         <button id="sendBtn" type="submit" class="btn btn-primary" disabled>Send</button>
       </form>
+
+      <div class="friends-section">
+        <div class="friends-header">Friends (Online = Green)</div>
+        <div id="friendsList" class="friends-list"></div>
+      </div>
     </section>
   </main>
+
+  <div id="incomingCallModal" class="call-modal" style="display: none;">
+    <div class="call-modal-box">
+      <p id="incomingCallText">Incoming call...</p>
+      <div class="call-modal-actions">
+        <button id="acceptCallBtn" class="btn btn-success">Accept</button>
+        <button id="declineCallBtn" class="btn btn-danger">Decline</button>
+      </div>
+    </div>
+  </div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="app.js"></script>

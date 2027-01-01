@@ -13,14 +13,21 @@ const micBtn = document.getElementById('micBtn');
 const camBtn = document.getElementById('camBtn');
 const flipCamBtn = document.getElementById('flipCamBtn');
 const screenBtn = document.getElementById('screenBtn');
+const addFriendBtn = document.getElementById('addFriendBtn');
 const autoNextToggle = document.getElementById('autoNextToggle');
 const nicknameInput = document.getElementById('nicknameInput');
 const interestsInput = document.getElementById('interestsInput');
 const callTimer = document.getElementById('callTimer');
+const myIdBadge = document.getElementById('myIdBadge');
 const typingIndicator = document.getElementById('typingIndicator');
 const remoteLabel = document.getElementById('remoteLabel');
 const reactionLayer = document.getElementById('reactionLayer');
 const emojiBar = document.getElementById('emojiBar');
+const friendsList = document.getElementById('friendsList');
+const incomingCallModal = document.getElementById('incomingCallModal');
+const incomingCallText = document.getElementById('incomingCallText');
+const acceptCallBtn = document.getElementById('acceptCallBtn');
+const declineCallBtn = document.getElementById('declineCallBtn');
 
 const chatMessages = document.getElementById('chatMessages');
 const chatForm = document.getElementById('chatForm');
@@ -36,6 +43,79 @@ let callSeconds = 0;
 let typingTimeout = null;
 let facingMode = 'user';
 let isScreenSharing = false;
+let currentPartnerUserId = null;
+let currentPartnerName = 'Stranger';
+let pendingCallerId = null;
+
+function getMyUserId() {
+  let id = localStorage.getItem('livecall_user_id');
+  if (!id) {
+    id = 'LC-' + Math.floor(1000 + Math.random() * 9000);
+    localStorage.setItem('livecall_user_id', id);
+  }
+  return id;
+}
+
+const myUserId = getMyUserId();
+myIdBadge.textContent = `ID: ${myUserId}`;
+
+function getFriends() {
+  try {
+    return JSON.parse(localStorage.getItem('livecall_friends') || '[]');
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveFriends(list) {
+  localStorage.setItem('livecall_friends', JSON.stringify(list));
+}
+
+const onlineFriends = new Set();
+
+function renderFriends() {
+  const friends = getFriends();
+  friendsList.innerHTML = '';
+  if (friends.length === 0) {
+    friendsList.innerHTML = '<div style="color:#64748b;font-size:0.8rem;">No friends yet. Click "Add Friend" during a call!</div>';
+    return;
+  }
+  friends.forEach((f) => {
+    const isOnline = onlineFriends.has(f.userId);
+    const item = document.createElement('div');
+    item.className = 'friend-item';
+    item.innerHTML = `
+      <div class="friend-info">
+        <span class="dot ${isOnline ? 'online' : ''}"></span>
+        <span>${f.name} (${f.userId})</span>
+      </div>
+      <button class="btn btn-primary friend-call-btn" ${isOnline ? '' : 'disabled'}>Call</button>
+    `;
+    const btn = item.querySelector('.friend-call-btn');
+    btn.addEventListener('click', async () => {
+      await initMedia();
+      socket.emit('call-friend', { targetUserId: f.userId });
+      addSystemMessage(`Calling ${f.name}...`);
+    });
+    friendsList.appendChild(item);
+  });
+}
+
+function registerMe() {
+  socket.emit('register-user', {
+    userId: myUserId,
+    nickname: nicknameInput.value.trim() || 'User'
+  });
+  const ids = getFriends().map((f) => f.userId);
+  if (ids.length > 0) socket.emit('check-friends', ids);
+}
+
+socket.on('connect', () => {
+  registerMe();
+  renderFriends();
+});
+
+nicknameInput.addEventListener('change', registerMe);
 
 function getSearchPayload() {
   return {
@@ -281,6 +361,38 @@ screenBtn.addEventListener('click', async () => {
   }
 });
 
+addFriendBtn.addEventListener('click', () => {
+  if (!currentPartnerUserId) return;
+  const friends = getFriends();
+  if (!friends.some((f) => f.userId === currentPartnerUserId)) {
+    friends.push({ userId: currentPartnerUserId, name: currentPartnerName });
+    saveFriends(friends);
+    socket.emit('check-friends', friends.map((f) => f.userId));
+    renderFriends();
+    addSystemMessage(`${currentPartnerName} added to your Friends list!`);
+  }
+  addFriendBtn.disabled = true;
+});
+
+acceptCallBtn.addEventListener('click', async () => {
+  if (!pendingCallerId) return;
+  incomingCallModal.style.display = 'none';
+  await initMedia();
+  startBtn.disabled = true;
+  nextBtn.disabled = false;
+  stopBtn.disabled = false;
+  socket.emit('accept-call', { fromUserId: pendingCallerId });
+  pendingCallerId = null;
+});
+
+declineCallBtn.addEventListener('click', () => {
+  if (pendingCallerId) {
+    socket.emit('decline-call', { fromUserId: pendingCallerId });
+    pendingCallerId = null;
+  }
+  incomingCallModal.style.display = 'none';
+});
+
 emojiBar.addEventListener('click', (e) => {
   const btn = e.target.closest('.emoji-btn');
   if (!btn) return;
@@ -319,10 +431,13 @@ socket.on('waiting', () => {
   setChatEnabled(false);
 });
 
-socket.on('matched', async ({ initiator, commonInterests, partnerName }) => {
+socket.on('matched', async ({ initiator, commonInterests, partnerName, partnerUserId }) => {
   statusText.textContent = 'Connected';
   remotePlaceholder.textContent = 'Connecting video...';
-  remoteLabel.textContent = partnerName || 'Stranger';
+  currentPartnerName = partnerName || 'Stranger';
+  currentPartnerUserId = partnerUserId || null;
+  remoteLabel.textContent = currentPartnerName;
+  addFriendBtn.disabled = !currentPartnerUserId || getFriends().some((f) => f.userId === currentPartnerUserId);
   setChatEnabled(true);
   startTimer();
   playMatchSound();
@@ -370,6 +485,34 @@ socket.on('typing', (isTyping) => {
 
 socket.on('reaction', (emoji) => {
   showFloatingReaction(emoji);
+});
+
+socket.on('friends-statuses', (statuses) => {
+  onlineFriends.clear();
+  Object.entries(statuses).forEach(([id, isOnline]) => {
+    if (isOnline) onlineFriends.add(id);
+  });
+  renderFriends();
+});
+
+socket.on('friend-status', ({ userId, online }) => {
+  if (online) onlineFriends.add(userId);
+  else onlineFriends.delete(userId);
+  renderFriends();
+});
+
+socket.on('incoming-call', ({ fromUserId, fromName }) => {
+  pendingCallerId = fromUserId;
+  incomingCallText.textContent = `${fromName} (${fromUserId}) is calling you!`;
+  incomingCallModal.style.display = 'flex';
+});
+
+socket.on('call-declined', () => {
+  addSystemMessage('Friend declined the call.');
+});
+
+socket.on('call-error', (msg) => {
+  addSystemMessage(msg);
 });
 
 socket.on('partner-disconnected', () => {

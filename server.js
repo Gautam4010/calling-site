@@ -9,8 +9,10 @@ const io = new Server(server);
 
 app.use(express.static(path.join(__dirname, 'public')));
 
-let waitingQueue = []; // Array of { id, interests: string[] }
+let waitingQueue = []; // Array of { id, interests: string[], nickname, userId }
 const pairs = new Map(); // socketId -> partnerSocketId
+const userToSocket = new Map(); // userId -> socketId
+const socketToUser = new Map(); // socketId -> { userId, nickname }
 
 function broadcastOnlineCount() {
   io.emit('online-count', io.engine.clientsCount);
@@ -53,6 +55,74 @@ function findBestMatch(socketId, interests) {
 io.on('connection', (socket) => {
   broadcastOnlineCount();
 
+  socket.on('register-user', ({ userId, nickname }) => {
+    if (!userId || typeof userId !== 'string') return;
+    const cleanId = userId.trim().slice(0, 24);
+    const cleanName = typeof nickname === 'string' && nickname.trim() ? nickname.trim().slice(0, 20) : 'User';
+    userToSocket.set(cleanId, socket.id);
+    socketToUser.set(socket.id, { userId: cleanId, nickname: cleanName });
+    io.emit('friend-status', { userId: cleanId, online: true });
+  });
+
+  socket.on('check-friends', (friendIds) => {
+    if (!Array.isArray(friendIds)) return;
+    const statuses = {};
+    friendIds.forEach((id) => {
+      statuses[id] = userToSocket.has(id);
+    });
+    socket.emit('friends-statuses', statuses);
+  });
+
+  socket.on('call-friend', ({ targetUserId }) => {
+    const targetSocketId = userToSocket.get(targetUserId);
+    const caller = socketToUser.get(socket.id);
+    if (!targetSocketId || !caller) {
+      socket.emit('call-error', 'Friend is offline.');
+      return;
+    }
+    if (pairs.has(targetSocketId)) {
+      socket.emit('call-error', 'Friend is currently in another call.');
+      return;
+    }
+    io.to(targetSocketId).emit('incoming-call', {
+      fromUserId: caller.userId,
+      fromName: caller.nickname
+    });
+  });
+
+  socket.on('accept-call', ({ fromUserId }) => {
+    const callerSocketId = userToSocket.get(fromUserId);
+    const accepter = socketToUser.get(socket.id);
+    const caller = callerSocketId ? socketToUser.get(callerSocketId) : null;
+    if (!callerSocketId || !accepter || !caller) return;
+
+    unpairUser(socket.id, true);
+    unpairUser(callerSocketId, true);
+
+    pairs.set(socket.id, callerSocketId);
+    pairs.set(callerSocketId, socket.id);
+
+    io.to(callerSocketId).emit('matched', {
+      initiator: true,
+      commonInterests: [],
+      partnerName: accepter.nickname,
+      partnerUserId: accepter.userId
+    });
+    io.to(socket.id).emit('matched', {
+      initiator: false,
+      commonInterests: [],
+      partnerName: caller.nickname,
+      partnerUserId: caller.userId
+    });
+  });
+
+  socket.on('decline-call', ({ fromUserId }) => {
+    const callerSocketId = userToSocket.get(fromUserId);
+    if (callerSocketId) {
+      io.to(callerSocketId).emit('call-declined');
+    }
+  });
+
   socket.on('find-partner', (payload) => {
     unpairUser(socket.id, true);
 
@@ -75,12 +145,14 @@ io.on('connection', (socket) => {
       io.to(partner.id).emit('matched', {
         initiator: true,
         commonInterests: common,
-        partnerName: nickname
+        partnerName: nickname,
+        partnerUserId: socketToUser.get(socket.id)?.userId || null
       });
       io.to(socket.id).emit('matched', {
         initiator: false,
         commonInterests: common,
-        partnerName: partner.nickname
+        partnerName: partner.nickname,
+        partnerUserId: socketToUser.get(partner.id)?.userId || null
       });
     } else {
       waitingQueue.push({ id: socket.id, interests, nickname });
@@ -121,6 +193,12 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
+    const user = socketToUser.get(socket.id);
+    if (user) {
+      userToSocket.delete(user.userId);
+      socketToUser.delete(socket.id);
+      io.emit('friend-status', { userId: user.userId, online: false });
+    }
     unpairUser(socket.id, true);
     broadcastOnlineCount();
   });

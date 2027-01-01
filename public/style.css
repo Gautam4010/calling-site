@@ -223,6 +223,99 @@ video {
   background: #475569;
 }
 
+.btn-success {
+  background: #16a34a;
+}
+
+.id-badge {
+  font-size: 0.8rem;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #0f172a;
+  border: 1px solid #334155;
+  color: #38bdf8;
+}
+
+.friends-section {
+  border-top: 1px solid #334155;
+  padding: 10px 12px;
+  max-height: 170px;
+  overflow-y: auto;
+  background: #162032;
+}
+
+.friends-header {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #94a3b8;
+  margin-bottom: 8px;
+}
+
+.friends-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.friend-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #1e293b;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+}
+
+.friend-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #64748b;
+}
+
+.dot.online {
+  background: #4ade80;
+}
+
+.friend-call-btn {
+  padding: 4px 10px;
+  font-size: 0.78rem;
+}
+
+.call-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.75);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+}
+
+.call-modal-box {
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  padding: 20px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.call-modal-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+
 .toggle-label {
   display: flex;
   align-items: center;
