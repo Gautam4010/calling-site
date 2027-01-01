@@ -53,8 +53,13 @@ function findBestMatch(socketId, interests) {
 io.on('connection', (socket) => {
   broadcastOnlineCount();
 
-  socket.on('find-partner', (rawInterests) => {
+  socket.on('find-partner', (payload) => {
     unpairUser(socket.id, true);
+
+    const rawInterests = Array.isArray(payload) ? payload : payload?.interests;
+    const nickname = typeof payload?.nickname === 'string' && payload.nickname.trim()
+      ? payload.nickname.trim().slice(0, 20)
+      : 'Stranger';
 
     const interests = Array.isArray(rawInterests)
       ? rawInterests.map((t) => String(t).trim().toLowerCase()).filter(Boolean).slice(0, 10)
@@ -67,11 +72,26 @@ io.on('connection', (socket) => {
       pairs.set(socket.id, partner.id);
       pairs.set(partner.id, socket.id);
 
-      io.to(partner.id).emit('matched', { initiator: true, commonInterests: common });
-      io.to(socket.id).emit('matched', { initiator: false, commonInterests: common });
+      io.to(partner.id).emit('matched', {
+        initiator: true,
+        commonInterests: common,
+        partnerName: nickname
+      });
+      io.to(socket.id).emit('matched', {
+        initiator: false,
+        commonInterests: common,
+        partnerName: partner.nickname
+      });
     } else {
-      waitingQueue.push({ id: socket.id, interests });
+      waitingQueue.push({ id: socket.id, interests, nickname });
       socket.emit('waiting');
+    }
+  });
+
+  socket.on('reaction', (emoji) => {
+    const partnerId = pairs.get(socket.id);
+    if (partnerId && typeof emoji === 'string' && emoji.length <= 8) {
+      io.to(partnerId).emit('reaction', emoji);
     }
   });
 

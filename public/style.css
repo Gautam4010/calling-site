@@ -55,6 +55,12 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.interests-bar {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 10px;
+}
+
 .interests-bar input {
   width: 100%;
   padding: 10px 14px;
@@ -64,6 +70,52 @@ body {
   color: #f8fafc;
   outline: none;
   font-size: 0.9rem;
+}
+
+.reaction-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.floating-emoji {
+  position: absolute;
+  bottom: 20px;
+  font-size: 2rem;
+  animation: floatUp 1.8s ease-out forwards;
+}
+
+@keyframes floatUp {
+  0% {
+    transform: translateY(0) scale(0.8);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-220px) scale(1.4);
+    opacity: 0;
+  }
+}
+
+.emoji-bar {
+  display: flex;
+  gap: 6px;
+  padding: 6px 12px;
+  border-top: 1px solid #334155;
+  background: #162032;
+}
+
+.emoji-btn {
+  background: #334155;
+  border: none;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 1.05rem;
+  cursor: pointer;
+}
+
+.emoji-btn:hover {
+  background: #475569;
 }
 
 .typing-indicator {

@@ -11,10 +11,16 @@ const nextBtn = document.getElementById('nextBtn');
 const stopBtn = document.getElementById('stopBtn');
 const micBtn = document.getElementById('micBtn');
 const camBtn = document.getElementById('camBtn');
+const flipCamBtn = document.getElementById('flipCamBtn');
+const screenBtn = document.getElementById('screenBtn');
 const autoNextToggle = document.getElementById('autoNextToggle');
+const nicknameInput = document.getElementById('nicknameInput');
 const interestsInput = document.getElementById('interestsInput');
 const callTimer = document.getElementById('callTimer');
 const typingIndicator = document.getElementById('typingIndicator');
+const remoteLabel = document.getElementById('remoteLabel');
+const reactionLayer = document.getElementById('reactionLayer');
+const emojiBar = document.getElementById('emojiBar');
 
 const chatMessages = document.getElementById('chatMessages');
 const chatForm = document.getElementById('chatForm');
@@ -28,12 +34,26 @@ let camEnabled = true;
 let timerInterval = null;
 let callSeconds = 0;
 let typingTimeout = null;
+let facingMode = 'user';
+let isScreenSharing = false;
 
-function getInterests() {
-  return interestsInput.value
-    .split(',')
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
+function getSearchPayload() {
+  return {
+    nickname: nicknameInput.value.trim(),
+    interests: interestsInput.value
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+  };
+}
+
+function showFloatingReaction(emoji) {
+  const span = document.createElement('span');
+  span.className = 'floating-emoji';
+  span.textContent = emoji;
+  span.style.left = `${20 + Math.random() * 60}%`;
+  reactionLayer.appendChild(span);
+  setTimeout(() => span.remove(), 1800);
 }
 
 function playMatchSound() {
@@ -152,7 +172,7 @@ startBtn.addEventListener('click', async () => {
   startBtn.disabled = true;
   nextBtn.disabled = false;
   stopBtn.disabled = false;
-  socket.emit('find-partner', getInterests());
+  socket.emit('find-partner', getSearchPayload());
 });
 
 nextBtn.addEventListener('click', () => {
@@ -160,9 +180,10 @@ nextBtn.addEventListener('click', () => {
   stopTimer();
   setChatEnabled(false);
   typingIndicator.style.display = 'none';
+  remoteLabel.textContent = 'Stranger';
   chatMessages.innerHTML = '';
   remotePlaceholder.textContent = 'Finding a new stranger...';
-  socket.emit('find-partner', getInterests());
+  socket.emit('find-partner', getSearchPayload());
 });
 
 stopBtn.addEventListener('click', () => {
@@ -193,6 +214,83 @@ camBtn.addEventListener('click', () => {
   camBtn.textContent = camEnabled ? 'Cam On' : 'Cam Off';
 });
 
+flipCamBtn.addEventListener('click', async () => {
+  if (!localStream || isScreenSharing) return;
+  facingMode = facingMode === 'user' ? 'environment' : 'user';
+  try {
+    const newStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode },
+      audio: false
+    });
+    const newTrack = newStream.getVideoTracks()[0];
+    const oldTrack = localStream.getVideoTracks()[0];
+    if (oldTrack) {
+      localStream.removeTrack(oldTrack);
+      oldTrack.stop();
+    }
+    localStream.addTrack(newTrack);
+    localVideo.srcObject = localStream;
+
+    if (peerConnection) {
+      const sender = peerConnection.getSenders().find((s) => s.track && s.track.kind === 'video');
+      if (sender) await sender.replaceTrack(newTrack);
+    }
+  } catch (_) {
+    addSystemMessage('Could not switch camera.');
+  }
+});
+
+screenBtn.addEventListener('click', async () => {
+  if (!isScreenSharing) {
+    try {
+      const screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      const screenTrack = screenStream.getVideoTracks()[0];
+      isScreenSharing = true;
+      screenBtn.textContent = 'Stop Share';
+      localVideo.srcObject = screenStream;
+
+      if (peerConnection) {
+        const sender = peerConnection.getSenders().find((s) => s.track && s.track.kind === 'video');
+        if (sender) await sender.replaceTrack(screenTrack);
+      }
+
+      screenTrack.onended = async () => {
+        isScreenSharing = false;
+        screenBtn.textContent = 'Share Screen';
+        localVideo.srcObject = localStream;
+        const camTrack = localStream?.getVideoTracks()[0];
+        if (peerConnection && camTrack) {
+          const sender = peerConnection.getSenders().find((s) => s.track && s.track.kind === 'video');
+          if (sender) await sender.replaceTrack(camTrack);
+        }
+      };
+    } catch (_) {
+      addSystemMessage('Screen share cancelled or unavailable.');
+    }
+  } else {
+    const activeStream = localVideo.srcObject;
+    activeStream?.getVideoTracks().forEach((t) => t.stop());
+    isScreenSharing = false;
+    screenBtn.textContent = 'Share Screen';
+    localVideo.srcObject = localStream;
+    const camTrack = localStream?.getVideoTracks()[0];
+    if (peerConnection && camTrack) {
+      const sender = peerConnection.getSenders().find((s) => s.track && s.track.kind === 'video');
+      if (sender) await sender.replaceTrack(camTrack);
+    }
+  }
+});
+
+emojiBar.addEventListener('click', (e) => {
+  const btn = e.target.closest('.emoji-btn');
+  if (!btn) return;
+  const emoji = btn.dataset.emoji;
+  if (!chatInput.disabled) {
+    socket.emit('reaction', emoji);
+    showFloatingReaction(emoji);
+  }
+});
+
 chatInput.addEventListener('input', () => {
   socket.emit('typing', true);
   clearTimeout(typingTimeout);
@@ -221,17 +319,18 @@ socket.on('waiting', () => {
   setChatEnabled(false);
 });
 
-socket.on('matched', async ({ initiator, commonInterests }) => {
+socket.on('matched', async ({ initiator, commonInterests, partnerName }) => {
   statusText.textContent = 'Connected';
   remotePlaceholder.textContent = 'Connecting video...';
+  remoteLabel.textContent = partnerName || 'Stranger';
   setChatEnabled(true);
   startTimer();
   playMatchSound();
 
   if (commonInterests && commonInterests.length > 0) {
-    addSystemMessage(`Connected! Common interests: ${commonInterests.join(', ')}`);
+    addSystemMessage(`Connected with ${remoteLabel.textContent}! Common interests: ${commonInterests.join(', ')}`);
   } else {
-    addSystemMessage('Connected to a stranger! Say hi.');
+    addSystemMessage(`Connected with ${remoteLabel.textContent}! Say hi.`);
   }
 
   createPeerConnection();
@@ -269,6 +368,10 @@ socket.on('typing', (isTyping) => {
   typingIndicator.style.display = isTyping ? 'block' : 'none';
 });
 
+socket.on('reaction', (emoji) => {
+  showFloatingReaction(emoji);
+});
+
 socket.on('partner-disconnected', () => {
   closePeerConnection();
   stopTimer();
@@ -282,7 +385,7 @@ socket.on('partner-disconnected', () => {
     setTimeout(() => {
       if (!stopBtn.disabled && autoNextToggle.checked) {
         chatMessages.innerHTML = '';
-        socket.emit('find-partner', getInterests());
+        socket.emit('find-partner', getSearchPayload());
       }
     }, 1200);
   } else {

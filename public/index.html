@@ -21,7 +21,8 @@
       <div class="video-box remote-box">
         <video id="remoteVideo" autoplay playsinline></video>
         <div id="remotePlaceholder" class="placeholder">Click "Start" to meet someone live</div>
-        <span class="label">Stranger</span>
+        <div id="reactionLayer" class="reaction-layer"></div>
+        <span id="remoteLabel" class="label">Stranger</span>
       </div>
 
       <div class="video-box local-box">
@@ -30,6 +31,13 @@
       </div>
 
       <div class="interests-bar">
+        <input
+          id="nicknameInput"
+          type="text"
+          placeholder="Your nickname (optional)"
+          maxlength="20"
+          autocomplete="off"
+        />
         <input
           id="interestsInput"
           type="text"
@@ -44,6 +52,8 @@
         <button id="stopBtn" class="btn btn-danger" disabled>Stop</button>
         <button id="micBtn" class="btn btn-secondary">Mic On</button>
         <button id="camBtn" class="btn btn-secondary">Cam On</button>
+        <button id="flipCamBtn" class="btn btn-secondary">Flip Cam</button>
+        <button id="screenBtn" class="btn btn-secondary">Share Screen</button>
         <label class="toggle-label">
           <input type="checkbox" id="autoNextToggle" />
           <span>Auto-Next</span>
@@ -55,6 +65,13 @@
       <div class="chat-header">Live Chat</div>
       <div id="chatMessages" class="chat-messages"></div>
       <div id="typingIndicator" class="typing-indicator" style="display: none;">Stranger is typing...</div>
+      <div class="emoji-bar" id="emojiBar">
+        <button type="button" class="emoji-btn" data-emoji="👍">👍</button>
+        <button type="button" class="emoji-btn" data-emoji="😂">😂</button>
+        <button type="button" class="emoji-btn" data-emoji="❤️">❤️</button>
+        <button type="button" class="emoji-btn" data-emoji="🔥">🔥</button>
+        <button type="button" class="emoji-btn" data-emoji="👋">👋</button>
+      </div>
       <form id="chatForm" class="chat-input-area">
         <input
           id="chatInput"
